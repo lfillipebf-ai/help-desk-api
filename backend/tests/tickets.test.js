@@ -4,18 +4,18 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-let app;
 let server;
 let baseUrl;
 let closeDatabase;
 let temporaryDirectory;
+let firstTicketId;
 
 before(async () => {
   temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "help-desk-tests-"));
   process.env.HELP_DESK_DB_PATH = path.join(temporaryDirectory, "test.db");
   process.env.FRONTEND_ORIGIN = "http://localhost:5173";
 
-  app = require("../src/server");
+  const app = require("../src/server");
   closeDatabase = require("../src/database").close;
   await new Promise(resolve => {
     server = app.listen(0, "127.0.0.1", resolve);
@@ -31,8 +31,20 @@ after(async () => {
 
 async function request(route, options) {
   const response = await fetch(`${baseUrl}${route}`, options);
-  const data = response.status === 204 ? null : await response.json();
+  const text = response.status === 204 ? "" : await response.text();
+  let data = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch { data = text; }
+  }
   return { response, data };
+}
+
+function post(body) {
+  return request("/api/tickets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
 }
 
 const validTicket = {
@@ -43,55 +55,101 @@ const validTicket = {
   priority: "Urgente"
 };
 
-test("informa que a API está online", async () => {
+test("API responde e aplica cabeçalhos básicos de segurança", async () => {
   const { response, data } = await request("/");
   assert.equal(response.status, 200);
+  assert.equal(data.name, "Help Desk API");
   assert.equal(data.status, "online");
+  assert.equal(response.headers.get("x-powered-by"), null);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
 });
 
-test("cria um chamado válido e retorna HTTP 201", async () => {
-  const { response, data } = await request("/api/tickets", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(validTicket)
-  });
+test("cria chamado válido com status inicial e valores informados", async () => {
+  const { response, data } = await post(validTicket);
   assert.equal(response.status, 201);
   assert.equal(data.title, validTicket.title);
+  assert.equal(data.requester, validTicket.requester);
+  assert.equal(data.priority, "Urgente");
   assert.equal(data.status, "Aberto");
   assert.ok(data.id > 0);
+  firstTicketId = data.id;
 });
 
-test("rejeita campos obrigatórios vazios e prioridade inválida", async () => {
-  const emptyTitle = await request("/api/tickets", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...validTicket, title: "   " })
+test("aplica valores padrão quando categoria e prioridade são omitidas", async () => {
+  const { response, data } = await post({
+    title: "Solicitação simples",
+    description: "Descrição do chamado de teste.",
+    requester: "Bruno Lima"
   });
-  assert.equal(emptyTitle.response.status, 400);
-
-  const invalidPriority = await request("/api/tickets", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...validTicket, priority: "Crítica" })
-  });
-  assert.equal(invalidPriority.response.status, 400);
+  assert.equal(response.status, 201);
+  assert.equal(data.category, "Outros");
+  assert.equal(data.priority, "Média");
 });
 
-test("lista chamados e aplica filtros", async () => {
+test("rejeita campos obrigatórios vazios, nulos ou com tipo incorreto", async () => {
+  for (const invalid of [
+    { ...validTicket, title: "   " },
+    { ...validTicket, description: null },
+    { ...validTicket, requester: 123 },
+    { ...validTicket, category: "" },
+    { ...validTicket, priority: "Crítica" }
+  ]) {
+    const { response } = await post(invalid);
+    assert.equal(response.status, 400);
+  }
+});
+
+test("rejeita campos desconhecidos e valores acima dos limites", async () => {
+  const unknown = await post({ ...validTicket, isAdmin: true });
+  assert.equal(unknown.response.status, 400);
+
+  const tooLong = await post({ ...validTicket, title: "x".repeat(121) });
+  assert.equal(tooLong.response.status, 400);
+
+  const unknownUpdate = await request(`/api/tickets/${firstTicketId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "Resolvido", owner: "alguém" })
+  });
+  assert.equal(unknownUpdate.response.status, 400);
+});
+
+test("lista chamados e combina filtros de status, prioridade e texto", async () => {
   const { response, data } = await request("/api/tickets?status=Aberto&priority=Urgente&search=Computador");
   assert.equal(response.status, 200);
   assert.equal(data.length, 1);
-  assert.equal(data[0].requester, "Ana Souza");
+  assert.equal(data[0].id, firstTicketId);
 
-  const invalidFilter = await request("/api/tickets?status=Inexistente");
-  assert.equal(invalidFilter.response.status, 400);
+  const invalidStatus = await request("/api/tickets?status=Inexistente");
+  assert.equal(invalidStatus.response.status, 400);
+
+  const repeatedSearch = await request("/api/tickets?search=ana&search=bruno");
+  assert.equal(repeatedSearch.response.status, 400);
+
+  const longSearch = await request(`/api/tickets?search=${"x".repeat(101)}`);
+  assert.equal(longSearch.response.status, 400);
 });
 
-test("consulta e atualiza um chamado existente", async () => {
-  const created = await request("/api/tickets/1");
-  assert.equal(created.response.status, 200);
+test("trata caracteres curinga da busca como texto literal", async () => {
+  await post({
+    title: "Erro 100%_CPU",
+    description: "Uso elevado do processador.",
+    requester: "Equipe de TI",
+    category: "Hardware",
+    priority: "Alta"
+  });
+  const { response, data } = await request("/api/tickets?search=100%25_CPU");
+  assert.equal(response.status, 200);
+  assert.equal(data.length, 1);
+  assert.equal(data[0].title, "Erro 100%_CPU");
+});
 
-  const updated = await request("/api/tickets/1", {
+test("consulta chamado, atualiza campos e rejeita atualizações inválidas", async () => {
+  const found = await request(`/api/tickets/${firstTicketId}`);
+  assert.equal(found.response.status, 200);
+
+  const updated = await request(`/api/tickets/${firstTicketId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status: "Em andamento" })
@@ -99,30 +157,80 @@ test("consulta e atualiza um chamado existente", async () => {
   assert.equal(updated.response.status, 200);
   assert.equal(updated.data.status, "Em andamento");
 
-  const invalidUpdate = await request("/api/tickets/1", {
+  const nullUpdate = await request(`/api/tickets/${firstTicketId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: null })
+  });
+  assert.equal(nullUpdate.response.status, 400);
+
+  const invalidStatus = await request(`/api/tickets/${firstTicketId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status: "Concluído" })
   });
-  assert.equal(invalidUpdate.response.status, 400);
+  assert.equal(invalidStatus.response.status, 400);
+
+  const emptyUpdate = await request(`/api/tickets/${firstTicketId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({})
+  });
+  assert.equal(emptyUpdate.response.status, 400);
 });
 
-test("rejeita IDs inválidos e retorna 404 para chamados inexistentes", async () => {
+test("rejeita IDs inválidos e diferencia recurso inexistente", async () => {
   const invalidId = await request("/api/tickets/abc");
   assert.equal(invalidId.response.status, 400);
 
-  const missing = await request("/api/tickets/9999");
+  const zeroId = await request("/api/tickets/0");
+  assert.equal(zeroId.response.status, 400);
+
+  const missing = await request("/api/tickets/999999");
   assert.equal(missing.response.status, 404);
 });
 
-test("retorna indicadores e exclui chamados", async () => {
-  const stats = await request("/api/tickets/stats");
-  assert.equal(stats.response.status, 200);
-  assert.equal(stats.data.total, 1);
+test("retorna indicadores coerentes por status e prioridade", async () => {
+  const { response, data } = await request("/api/tickets/stats");
+  assert.equal(response.status, 200);
+  assert.equal(data.total, 3);
+  assert.equal(data.byStatus.find(row => row.status === "Em andamento").total, 1);
+  assert.equal(data.byStatus.find(row => row.status === "Aberto").total, 2);
+  assert.equal(data.byPriority.find(row => row.priority === "Urgente").total, 1);
+});
 
-  const deleted = await request("/api/tickets/1", { method: "DELETE" });
+test("aplica CORS somente às origens autorizadas", async () => {
+  const allowed = await request("/", { headers: { Origin: "http://localhost:5173" } });
+  assert.equal(allowed.response.status, 200);
+  assert.equal(allowed.response.headers.get("access-control-allow-origin"), "http://localhost:5173");
+
+  const rejected = await request("/", { headers: { Origin: "https://site-nao-autorizado.example" } });
+  assert.equal(rejected.response.status, 403);
+});
+
+test("trata JSON inválido, payload excessivo e rotas inexistentes", async () => {
+  const invalidJson = await request("/api/tickets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: '{"title":'
+  });
+  assert.equal(invalidJson.response.status, 400);
+
+  const oversized = await request("/api/tickets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ description: "x".repeat(21 * 1024) })
+  });
+  assert.equal(oversized.response.status, 413);
+
+  const missingRoute = await request("/rota-inexistente");
+  assert.equal(missingRoute.response.status, 404);
+});
+
+test("exclui chamado existente e retorna 404 ao excluir novamente", async () => {
+  const deleted = await request(`/api/tickets/${firstTicketId}`, { method: "DELETE" });
   assert.equal(deleted.response.status, 204);
 
-  const missing = await request("/api/tickets/1", { method: "DELETE" });
+  const missing = await request(`/api/tickets/${firstTicketId}`, { method: "DELETE" });
   assert.equal(missing.response.status, 404);
 });
