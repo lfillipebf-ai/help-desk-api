@@ -1,44 +1,105 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-const API = "http://localhost:3000/api/tickets";
+const API = import.meta.env.VITE_API_URL || "/api/tickets";
 const statuses = ["Aberto", "Em andamento", "Resolvido", "Fechado"];
 const priorities = ["Baixa", "Média", "Alta", "Urgente"];
+const emptyForm = { title: "", description: "", requester: "", category: "Outros", priority: "Média" };
+
+async function readResponse(response) {
+  const data = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.error || "Não foi possível concluir a operação.");
+  }
+  return data;
+}
 
 function App() {
   const [tickets, setTickets] = useState([]);
-  const [stats, setStats] = useState({ total: 0, byStatus: [] });
+  const [stats, setStats] = useState({ total: 0, byStatus: [], byPriority: [] });
   const [filters, setFilters] = useState({ search: "", status: "", priority: "" });
-  const [form, setForm] = useState({ title: "", description: "", requester: "", category: "Outros", priority: "Média" });
-  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
-    const query = new URLSearchParams(Object.entries(filters).filter(([,v]) => v));
-    const [ticketsRes, statsRes] = await Promise.all([fetch(API + "?" + query), fetch(API + "/stats")]);
-    setTickets(await ticketsRes.json());
-    setStats(await statsRes.json());
-    setLoading(false);
-  }
+    setError("");
+    try {
+      const query = new URLSearchParams(
+        Object.entries(filters).filter(([, value]) => value.trim())
+      );
+      const [ticketsResponse, statsResponse] = await Promise.all([
+        fetch(`${API}?${query}`),
+        fetch(`${API}/stats`)
+      ]);
+      const [ticketData, statsData] = await Promise.all([
+        readResponse(ticketsResponse),
+        readResponse(statsResponse)
+      ]);
+      setTickets(ticketData);
+      setStats(statsData);
+    } catch (requestError) {
+      setError(requestError.message || "Não foi possível carregar os chamados.");
+    } finally {
+      setLoading(false);
+    }
+  }, [filters]);
 
-  useEffect(() => { load(); }, [filters.status, filters.priority]);
+  useEffect(() => {
+    const timer = window.setTimeout(load, filters.search ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [load, filters.search]);
 
-  async function createTicket(e) {
-    e.preventDefault();
-    if (!form.title || !form.description || !form.requester) return;
-    await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
-    setForm({ title: "", description: "", requester: "", category: "Outros", priority: "Média" });
-    load();
+  async function createTicket(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await readResponse(await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form)
+      }));
+      setForm(emptyForm);
+      setNotice("Chamado criado com sucesso.");
+      await load();
+    } catch (requestError) {
+      setError(requestError.message || "Não foi possível criar o chamado.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function updateStatus(id, status) {
-    await fetch(`${API}/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
-    load();
+    setError("");
+    setNotice("");
+    try {
+      await readResponse(await fetch(`${API}/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status })
+      }));
+      setNotice("Status atualizado.");
+      await load();
+    } catch (requestError) {
+      setError(requestError.message || "Não foi possível atualizar o chamado.");
+    }
   }
 
   async function removeTicket(id) {
-    if (!confirm("Excluir este chamado?")) return;
-    await fetch(`${API}/${id}`, { method: "DELETE" });
-    load();
+    if (!window.confirm("Excluir este chamado? Esta ação não pode ser desfeita.")) return;
+    setError("");
+    setNotice("");
+    try {
+      await readResponse(await fetch(`${API}/${id}`, { method: "DELETE" }));
+      setNotice("Chamado excluído.");
+      await load();
+    } catch (requestError) {
+      setError(requestError.message || "Não foi possível excluir o chamado.");
+    }
   }
 
   return (
@@ -52,11 +113,14 @@ function App() {
         <div className="total"><strong>{stats.total}</strong><span>chamados</span></div>
       </header>
 
-      <section className="cards">
+      {error && <div className="feedback error" role="alert">{error}</div>}
+      {notice && <div className="feedback success" role="status">{notice}</div>}
+
+      <section className="cards" aria-label="Indicadores de chamados">
         {statuses.map(status => (
           <div className="card" key={status}>
             <span>{status}</span>
-            <strong>{stats.byStatus.find(x => x.status === status)?.total || 0}</strong>
+            <strong>{stats.byStatus.find(item => item.status === status)?.total || 0}</strong>
           </div>
         ))}
       </section>
@@ -64,43 +128,55 @@ function App() {
       <section className="panel">
         <h2>Novo chamado</h2>
         <form onSubmit={createTicket} className="form">
-          <input placeholder="Título" value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/>
-          <input placeholder="Solicitante" value={form.requester} onChange={e=>setForm({...form,requester:e.target.value})}/>
-          <input placeholder="Categoria" value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/>
-          <select value={form.priority} onChange={e=>setForm({...form,priority:e.target.value})}>{priorities.map(p=><option key={p}>{p}</option>)}</select>
-          <textarea placeholder="Descrição do problema" value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/>
-          <button type="submit">Abrir chamado</button>
+          <input aria-label="Título" maxLength="120" required placeholder="Título" value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} />
+          <input aria-label="Solicitante" maxLength="120" required placeholder="Solicitante" value={form.requester} onChange={event => setForm({ ...form, requester: event.target.value })} />
+          <input aria-label="Categoria" maxLength="80" required placeholder="Categoria" value={form.category} onChange={event => setForm({ ...form, category: event.target.value })} />
+          <select aria-label="Prioridade" value={form.priority} onChange={event => setForm({ ...form, priority: event.target.value })}>
+            {priorities.map(priority => <option key={priority}>{priority}</option>)}
+          </select>
+          <textarea aria-label="Descrição" maxLength="2000" required placeholder="Descrição do problema" value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} />
+          <button type="submit" disabled={saving}>{saving ? "Salvando..." : "Abrir chamado"}</button>
         </form>
       </section>
 
       <section className="panel">
         <div className="toolbar">
           <h2>Chamados</h2>
-          <input placeholder="Buscar..." value={filters.search} onChange={e=>setFilters({...filters,search:e.target.value})} onKeyDown={e=>e.key==="Enter"&&load()}/>
-          <select value={filters.status} onChange={e=>setFilters({...filters,status:e.target.value})}><option value="">Todos os status</option>{statuses.map(s=><option key={s}>{s}</option>)}</select>
-          <select value={filters.priority} onChange={e=>setFilters({...filters,priority:e.target.value})}><option value="">Todas prioridades</option>{priorities.map(p=><option key={p}>{p}</option>)}</select>
-          <button className="secondary" onClick={load}>Atualizar</button>
+          <input aria-label="Buscar chamados" placeholder="Buscar..." value={filters.search} onChange={event => setFilters({ ...filters, search: event.target.value })} />
+          <select aria-label="Filtrar por status" value={filters.status} onChange={event => setFilters({ ...filters, status: event.target.value })}>
+            <option value="">Todos os status</option>
+            {statuses.map(status => <option key={status}>{status}</option>)}
+          </select>
+          <select aria-label="Filtrar por prioridade" value={filters.priority} onChange={event => setFilters({ ...filters, priority: event.target.value })}>
+            <option value="">Todas prioridades</option>
+            {priorities.map(priority => <option key={priority}>{priority}</option>)}
+          </select>
+          <button className="secondary" type="button" onClick={load} disabled={loading}>Atualizar</button>
         </div>
-        {loading ? <p>Carregando...</p> : tickets.length === 0 ? <p>Nenhum chamado encontrado.</p> : (
-          <div className="tickets">
-            {tickets.map(ticket => (
-              <article className="ticket" key={ticket.id}>
-                <div className="ticket-main">
-                  <div className="ticket-top"><span>#{ticket.id}</span><b>{ticket.priority}</b></div>
-                  <h3>{ticket.title}</h3>
-                  <p>{ticket.description}</p>
-                  <small>{ticket.requester} • {ticket.category}</small>
-                </div>
-                <div className="ticket-actions">
-                  <select value={ticket.status} onChange={e=>updateStatus(ticket.id,e.target.value)}>
-                    {statuses.map(s=><option key={s}>{s}</option>)}
-                  </select>
-                  <button className="danger" onClick={()=>removeTicket(ticket.id)}>Excluir</button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
+        {loading ? <p className="empty" role="status">Carregando chamados...</p> :
+          tickets.length === 0 ? <p className="empty">Nenhum chamado encontrado.</p> : (
+            <div className="tickets">
+              {tickets.map(ticket => (
+                <article className="ticket" key={ticket.id}>
+                  <div className="ticket-main">
+                    <div className="ticket-top"><span>#{ticket.id}</span><b>{ticket.priority}</b></div>
+                    <h3>{ticket.title}</h3>
+                    <p>{ticket.description}</p>
+                    <small>{ticket.requester} • {ticket.category}</small>
+                  </div>
+                  <div className="ticket-actions">
+                    <label>
+                      <span className="sr-only">Status do chamado {ticket.id}</span>
+                      <select value={ticket.status} onChange={event => updateStatus(ticket.id, event.target.value)}>
+                        {statuses.map(status => <option key={status}>{status}</option>)}
+                      </select>
+                    </label>
+                    <button className="danger" type="button" onClick={() => removeTicket(ticket.id)}>Excluir</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
       </section>
       <footer>Projeto de portfólio • Luis Fillipe Backer Faria</footer>
     </main>

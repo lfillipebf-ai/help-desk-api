@@ -2,10 +2,11 @@ const sqlite3 = require("sqlite3").verbose();
 const path = require("path");
 const fs = require("fs");
 
-const dataDir = path.join(__dirname, "../data");
-fs.mkdirSync(dataDir, { recursive: true });
+const defaultDataDir = path.join(__dirname, "../data");
+const databasePath = process.env.HELP_DESK_DB_PATH || path.join(defaultDataDir, "helpdesk.db");
+fs.mkdirSync(path.dirname(databasePath), { recursive: true });
 
-const db = new sqlite3.Database(path.join(dataDir, "helpdesk.db"));
+const db = new sqlite3.Database(databasePath);
 
 db.serialize(() => {
   db.run(`
@@ -44,4 +45,10 @@ function run(sql, params = []) {
   });
 }
 
-module.exports = { db, all, get, run };
+function close() {
+  return new Promise((resolve, reject) => {
+    db.close(err => err ? reject(err) : resolve());
+  });
+}
+
+module.exports = { db, all, get, run, close };
