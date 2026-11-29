@@ -148,7 +148,7 @@ O Dependabot verifica semanalmente atualizações das dependências npm.
 
 | Método | Rota | Descrição |
 |---|---|---|
-| GET | `/ ` | Estado da API |
+| GET | `/` | Estado da API |
 | GET | `/api/tickets` | Lista chamados; aceita `status`, `priority` e `search` |
 | GET | `/api/tickets/stats` | Indicadores por status e prioridade |
 | GET | `/api/tickets/:id` | Consulta um chamado |
