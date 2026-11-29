@@ -51,3 +51,28 @@ jobs:
         run: npm audit --audit-level=high
       - name: Build production bundle
         run: npm run build
+
+  docker-smoke:
+    name: Docker Compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start application containers
+        run: docker compose up -d --wait --wait-timeout 180
+      - name: Verify frontend and API
+        run: |
+          curl --fail --silent http://localhost:5173/ | grep -q "Help Desk"
+          curl --fail --silent http://localhost:3000/ | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{if(JSON.parse(s).status!=="online")process.exit(1)})'
+          curl --fail --silent http://localhost:3000/api/tickets | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{if(JSON.parse(s).length!==4)process.exit(1)})'
+      - name: Verify database persistence after restart
+        run: |
+          ticket_id=$(curl --fail --silent -X POST http://localhost:3000/api/tickets -H "Content-Type: application/json" -d '{"title":"Smoke test","description":"Registro para validar persistência do SQLite.","requester":"CI","category":"Teste","priority":"Baixa"}' | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>process.stdout.write(String(JSON.parse(s).id)))')
+          test -n "$ticket_id"
+          docker compose restart backend
+          docker compose up -d --wait --wait-timeout 120 backend
+          curl --fail --silent "http://localhost:3000/api/tickets/$ticket_id" | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{if(JSON.parse(s).title!=="Smoke test")process.exit(1)})'
+      - name: Stop containers and remove test volume
+        if: always()
+        run: docker compose down -v
