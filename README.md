@@ -4,24 +4,31 @@ Aplicação full-stack para abertura, acompanhamento e gerenciamento de chamados
 
 ## Tecnologias
 
-- **Backend:** Node.js 20, Express 4 e SQLite
+- **Backend:** Node.js 20+, Express 4 e SQLite
 - **Frontend:** React 18 e Vite 5
-- **Qualidade:** testes automatizados com Node.js Test Runner e integração contínua com GitHub Actions
-- **Ambiente:** Docker Compose
+- **Testes:** Node.js Test Runner e testes de integração HTTP
+- **Qualidade:** GitHub Actions e auditoria de dependências com npm audit
+- **Ambiente local:** Docker Compose
 
 ## Funcionalidades
 
-- Criar, listar, consultar, atualizar e excluir chamados (CRUD)
-- Filtrar chamados por status, prioridade e texto
+- CRUD completo de chamados
+- Filtros combináveis por status, prioridade e texto
 - Dashboard com totais por status e prioridade
-- Validação de campos, limites de tamanho e valores permitidos
-- Respostas HTTP consistentes para entradas inválidas e recursos inexistentes
-- Persistência local em SQLite
-- Interface responsiva com estados de carregamento, sucesso e erro
+- Validação de campos, tipos, limites e valores permitidos
+- Consultas SQL parametrizadas
+- Respostas HTTP para entradas inválidas, recursos inexistentes e payloads excessivos
+- CORS configurável e cabeçalhos básicos de segurança
+- Persistência em SQLite, inclusive após reinicialização do container
+- Interface responsiva com feedback de carregamento, sucesso e erro
+- Dados de demonstração inseridos sem apagar chamados existentes
 
 ## Estrutura
 
 ```text
+.github/
+  workflows/ci.yml
+  dependabot.yml
 backend/
   src/
     controllers/ticketController.js
@@ -29,14 +36,18 @@ backend/
     database.js
     server.js
     seed.js
-  tests/
-    tickets.test.js
+  tests/tickets.test.js
+  .env.example
+  package.json
 frontend/
   src/
     App.jsx
     main.jsx
     styles.css
+  .env.example
+  index.html
   vite.config.js
+  package.json
 docker-compose.yml
 ```
 
@@ -52,7 +63,19 @@ docker compose up --build
 - API: http://localhost:3000
 - Verificação da API: http://localhost:3000/
 
-O banco SQLite fica em um volume Docker persistente. Para encerrar, use `docker compose down`. Para apagar também os dados persistidos, use `docker compose down -v` (isso remove o volume do banco).
+Na primeira inicialização, o backend cria o banco e adiciona quatro chamados fictícios. O volume `helpdesk_data` preserva os registros quando os containers são reiniciados.
+
+Para encerrar sem apagar os dados:
+
+```bash
+docker compose down
+```
+
+Para apagar também o banco e os registros persistidos:
+
+```bash
+docker compose down -v
+```
 
 ## Executar localmente
 
@@ -75,24 +98,59 @@ npm install
 npm run dev
 ```
 
-O Vite encaminha as requisições de `/api` para `http://localhost:3000`. Para outro endereço, configure `VITE_API_PROXY_TARGET` no ambiente do frontend. A API aceita a origem definida em `FRONTEND_ORIGIN` (ou `http://localhost:5173` por padrão).
+Acesse http://localhost:5173. O Vite encaminha as requisições de `/api` para `http://localhost:3000`.
 
-## Testes
+## Configuração por ambiente
+
+Copie os arquivos de exemplo se precisar personalizar a configuração:
+
+- Backend: `backend/.env.example`
+- Frontend: `frontend/.env.example`
+
+Variáveis do backend:
+
+| Variável | Padrão | Finalidade |
+|---|---|---|
+| `PORT` | `3000` | Porta HTTP da API |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | Origens CORS permitidas, separadas por vírgula |
+| `HELP_DESK_DB_PATH` | `backend/data/helpdesk.db` | Caminho do arquivo SQLite |
+
+Variáveis do frontend:
+
+| Variável | Padrão | Finalidade |
+|---|---|---|
+| `VITE_API_URL` | `/api/tickets` | URL base da API usada pelo navegador |
+| `VITE_API_PROXY_TARGET` | `http://localhost:3000` | Destino do proxy do Vite durante desenvolvimento |
+
+Variáveis prefixadas com `VITE_` são incorporadas ao bundle do navegador e não devem conter segredos.
+
+## Testes e qualidade
+
+Na pasta `backend`:
 
 ```bash
-cd backend
 npm install
 npm test
 ```
 
-Os testes usam um banco SQLite temporário e isolado, sem alterar os dados locais do projeto.
+A suíte usa um banco SQLite temporário e isolado. Ela verifica CRUD, filtros, validações, busca literal, indicadores, CORS, tratamento de JSON inválido, limite de payload e comportamento do script de dados de demonstração.
+
+A integração contínua executa:
+
+1. Instalação das dependências em Node.js 20.
+2. Auditoria de vulnerabilidades com `npm audit`.
+3. Testes automatizados do backend.
+4. Build de produção do frontend.
+
+O Dependabot verifica semanalmente atualizações das dependências npm.
 
 ## Endpoints
 
 | Método | Rota | Descrição |
 |---|---|---|
+| GET | `/ ` | Estado da API |
 | GET | `/api/tickets` | Lista chamados; aceita `status`, `priority` e `search` |
-| GET | `/api/tickets/stats` | Retorna indicadores |
+| GET | `/api/tickets/stats` | Indicadores por status e prioridade |
 | GET | `/api/tickets/:id` | Consulta um chamado |
 | POST | `/api/tickets` | Cria um chamado |
 | PUT | `/api/tickets/:id` | Atualiza os campos enviados |
@@ -114,9 +172,9 @@ Prioridades aceitas: `Baixa`, `Média`, `Alta` e `Urgente`.
 
 Status aceitos: `Aberto`, `Em andamento`, `Resolvido` e `Fechado`.
 
-## Observações
+## Limitações conhecidas
 
-Os registros inseridos pelo comando `npm run seed` são dados fictícios para demonstração. O projeto é educacional e não implementa autenticação ou controle de acesso para uso em produção.
+Este é um projeto educacional de portfólio. Não implementa autenticação, autorização por usuário, histórico de alterações, notificações ou controles operacionais necessários para produção. Não armazene informações reais ou sensíveis de usuários neste ambiente demonstrativo.
 
 ## Autor
 
