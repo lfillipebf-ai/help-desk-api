@@ -5,7 +5,7 @@ const validPriorities = ["Baixa", "Média", "Alta", "Urgente"];
 const textLimits = { title: 120, description: 2000, requester: 120, category: 80 };
 
 function isPositiveId(value) {
-  return /^\\d+$/.test(String(value)) && Number(value) > 0 && Number.isSafeInteger(Number(value));
+  return /^\d+$/.test(String(value)) && Number(value) > 0 && Number.isSafeInteger(Number(value));
 }
 
 function validateTextFields(values, requiredFields = []) {
