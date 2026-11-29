@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 
 let server;
 let baseUrl;
@@ -225,6 +226,16 @@ test("trata JSON inválido, payload excessivo e rotas inexistentes", async () =>
 
   const missingRoute = await request("/rota-inexistente");
   assert.equal(missingRoute.response.status, 404);
+});
+
+test("seed adiciona dados de demonstração sem apagar ou duplicar registros", async () => {
+  const seedPath = path.join(__dirname, "../src/seed.js");
+  execFileSync(process.execPath, [seedPath], { env: process.env, encoding: "utf8" });
+  execFileSync(process.execPath, [seedPath], { env: process.env, encoding: "utf8" });
+  const { response, data } = await request("/api/tickets");
+  assert.equal(response.status, 200);
+  assert.equal(data.length, 7);
+  assert.ok(data.some(ticket => ticket.id === firstTicketId));
 });
 
 test("exclui chamado existente e retorna 404 ao excluir novamente", async () => {
