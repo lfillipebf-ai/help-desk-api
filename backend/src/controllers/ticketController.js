@@ -156,14 +156,17 @@ async function updateTicket(req, res) {
       return res.status(400).json({ error: "Prioridade inválida." });
     }
 
-    await run(
+    const updateResult = await run(
       `UPDATE tickets
        SET title=?, description=?, requester=?, category=?, priority=?, status=?, updated_at=CURRENT_TIMESTAMP
        WHERE id=?`,
       [values.title.trim(), values.description.trim(), values.requester.trim(), values.category.trim(),
         values.priority, values.status, Number(req.params.id)]
     );
-    return res.json(await get("SELECT * FROM tickets WHERE id = ?", [Number(req.params.id)]));
+    if (!updateResult.changes) return res.status(404).json({ error: "Chamado não encontrado." });
+    const updatedTicket = await get("SELECT * FROM tickets WHERE id = ?", [Number(req.params.id)]);
+    if (!updatedTicket) return res.status(404).json({ error: "Chamado não encontrado." });
+    return res.json(updatedTicket);
   } catch (error) {
     console.error("Erro ao atualizar chamado:", error);
     return res.status(500).json({ error: "Erro ao atualizar chamado." });
