@@ -79,7 +79,7 @@ docker compose down -v
 
 ## Executar localmente
 
-Requer Node.js 20 ou superior.
+Requer Node.js 20.19 ou superior (versão exigida pelo Vite 7).
 
 Terminal 1 — backend:
 
