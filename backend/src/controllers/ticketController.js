@@ -3,9 +3,19 @@ const { all, get, run } = require("../database");
 const validStatuses = ["Aberto", "Em andamento", "Resolvido", "Fechado"];
 const validPriorities = ["Baixa", "Média", "Alta", "Urgente"];
 const textLimits = { title: 120, description: 2000, requester: 120, category: 80 };
+const createFields = ["title", "description", "requester", "category", "priority"];
+const updateFields = [...createFields, "status"];
 
 function isPositiveId(value) {
-  return /^\d+$/.test(String(value)) && Number(value) > 0 && Number.isSafeInteger(Number(value));
+  return /^\\d+$/.test(String(value)) && Number(value) > 0 && Number.isSafeInteger(Number(value));
+}
+
+function isObjectBody(body) {
+  return body !== null && typeof body === "object" && !Array.isArray(body);
+}
+
+function findUnknownField(body, allowedFields) {
+  return Object.keys(body).find(field => !allowedFields.includes(field));
 }
 
 function validateTextFields(values, requiredFields = []) {
@@ -28,22 +38,21 @@ function validateTextFields(values, requiredFields = []) {
   return null;
 }
 
-function isObjectBody(body) {
-  return body !== null && typeof body === "object" && !Array.isArray(body);
-}
-
 async function listTickets(req, res) {
   try {
-    const { status, priority } = req.query;
-    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    const { status, priority, search } = req.query;
 
-    if (status && !validStatuses.includes(status)) {
+    if (status !== undefined && (typeof status !== "string" || !validStatuses.includes(status))) {
       return res.status(400).json({ error: "Status inválido." });
     }
-    if (priority && !validPriorities.includes(priority)) {
+    if (priority !== undefined && (typeof priority !== "string" || !validPriorities.includes(priority))) {
       return res.status(400).json({ error: "Prioridade inválida." });
     }
-    if (search.length > 100) {
+    if (search !== undefined && typeof search !== "string") {
+      return res.status(400).json({ error: "O parâmetro de busca deve ser um texto." });
+    }
+    const normalizedSearch = (search || "").trim();
+    if (normalizedSearch.length > 100) {
       return res.status(400).json({ error: "A busca deve ter no máximo 100 caracteres." });
     }
 
@@ -51,9 +60,9 @@ async function listTickets(req, res) {
     const params = [];
     if (status) { conditions.push("status = ?"); params.push(status); }
     if (priority) { conditions.push("priority = ?"); params.push(priority); }
-    if (search) {
-      conditions.push("(title LIKE ? OR description LIKE ? OR requester LIKE ?)");
-      const term = `%${search}%`;
+    if (normalizedSearch) {
+      conditions.push("(title LIKE ? ESCAPE '\\\\' OR description LIKE ? ESCAPE '\\\\' OR requester LIKE ? ESCAPE '\\\\')");
+      const term = `%${normalizedSearch.replace(/[\\\\%_]/g, "\\\\$&")}%`;
       params.push(term, term, term);
     }
 
@@ -84,6 +93,10 @@ async function createTicket(req, res) {
   if (!isObjectBody(req.body)) {
     return res.status(400).json({ error: "O corpo da requisição deve ser um objeto JSON." });
   }
+  const unknownField = findUnknownField(req.body, createFields);
+  if (unknownField) {
+    return res.status(400).json({ error: `Campo não permitido: ${unknownField}.` });
+  }
 
   const values = {
     title: req.body.title,
@@ -94,7 +107,7 @@ async function createTicket(req, res) {
   };
   const validationError = validateTextFields(values, ["title", "description", "requester", "category"]);
   if (validationError) return res.status(400).json({ error: validationError });
-  if (!validPriorities.includes(values.priority)) {
+  if (typeof values.priority !== "string" || !validPriorities.includes(values.priority)) {
     return res.status(400).json({ error: "Prioridade inválida." });
   }
 
@@ -118,24 +131,30 @@ async function updateTicket(req, res) {
   if (!isObjectBody(req.body) || Object.keys(req.body).length === 0) {
     return res.status(400).json({ error: "Informe ao menos um campo para atualizar." });
   }
+  const unknownField = findUnknownField(req.body, updateFields);
+  if (unknownField) {
+    return res.status(400).json({ error: `Campo não permitido: ${unknownField}.` });
+  }
 
   try {
     const current = await get("SELECT * FROM tickets WHERE id = ?", [Number(req.params.id)]);
     if (!current) return res.status(404).json({ error: "Chamado não encontrado." });
 
-    const values = {
-      title: req.body.title ?? current.title,
-      description: req.body.description ?? current.description,
-      requester: req.body.requester ?? current.requester,
-      category: req.body.category ?? current.category,
-      priority: req.body.priority ?? current.priority,
-      status: req.body.status ?? current.status
-    };
+    const values = {};
+    for (const field of updateFields) {
+      values[field] = Object.prototype.hasOwnProperty.call(req.body, field)
+        ? req.body[field]
+        : current[field];
+    }
 
     const validationError = validateTextFields(values, ["title", "description", "requester", "category"]);
     if (validationError) return res.status(400).json({ error: validationError });
-    if (!validStatuses.includes(values.status)) return res.status(400).json({ error: "Status inválido." });
-    if (!validPriorities.includes(values.priority)) return res.status(400).json({ error: "Prioridade inválida." });
+    if (typeof values.status !== "string" || !validStatuses.includes(values.status)) {
+      return res.status(400).json({ error: "Status inválido." });
+    }
+    if (typeof values.priority !== "string" || !validPriorities.includes(values.priority)) {
+      return res.status(400).json({ error: "Prioridade inválida." });
+    }
 
     await run(
       `UPDATE tickets
