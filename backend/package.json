@@ -1,8 +1,11 @@
 {
   "name": "help-desk-api",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "API REST de sistema Help Desk com Node.js, Express e SQLite",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
@@ -11,7 +14,8 @@
   },
   "dependencies": {
     "cors": "2.8.5",
-    "express": "4.21.2",
-    "sqlite3": "5.1.7"
+    "express": "4.22.3",
+    "sqlite3": "6.0.1",
+    "dotenv": "16.4.7"
   }
 }

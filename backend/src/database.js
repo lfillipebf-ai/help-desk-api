@@ -1,3 +1,5 @@
+require("dotenv").config();
+
 const sqlite3 = require("sqlite3").verbose();
 const path = require("path");
 const fs = require("fs");
@@ -22,6 +24,8 @@ db.serialize(() => {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  db.run("CREATE INDEX IF NOT EXISTS idx_tickets_status_created_at ON tickets(status, created_at)");
+  db.run("CREATE INDEX IF NOT EXISTS idx_tickets_priority_created_at ON tickets(priority, created_at)");
 });
 
 function all(sql, params = []) {
