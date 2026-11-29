@@ -2,17 +2,22 @@ name: CI
 
 on:
   push:
-    branches: [main, "improvement/**"]
+    branches: [main, "improvement/**", "final/**"]
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: help-desk-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
-    name: Backend tests
+    name: Backend tests and audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: backend
@@ -23,12 +28,15 @@ jobs:
           node-version: "20"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Check dependency vulnerabilities
+        run: npm audit --audit-level=high
       - name: Run automated tests
         run: npm test
 
   frontend:
-    name: Frontend build
+    name: Frontend build and audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
@@ -39,5 +47,7 @@ jobs:
           node-version: "20"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Check dependency vulnerabilities
+        run: npm audit --audit-level=high
       - name: Build production bundle
         run: npm run build
