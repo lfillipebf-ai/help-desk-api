@@ -5,7 +5,7 @@ Aplicação full-stack para abertura, acompanhamento e gerenciamento de chamados
 ## Tecnologias
 
 - **Backend:** Node.js 20+, Express 4 e SQLite
-- **Frontend:** React 18 e Vite 5
+- **Frontend:** React 18 e Vite 7
 - **Testes:** Node.js Test Runner e testes de integração HTTP
 - **Qualidade:** GitHub Actions e auditoria de dependências com npm audit
 - **Ambiente local:** Docker Compose
