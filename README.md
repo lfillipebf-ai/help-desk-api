@@ -56,7 +56,7 @@ docker-compose.yml
 Requer Docker Desktop com Docker Compose.
 
 ```bash
-docker compose up --build
+docker compose up
 ```
 
 - Interface: http://localhost:5173
