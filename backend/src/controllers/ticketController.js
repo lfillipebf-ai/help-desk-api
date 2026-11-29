@@ -62,7 +62,7 @@ async function listTickets(req, res) {
     if (priority) { conditions.push("priority = ?"); params.push(priority); }
     if (normalizedSearch) {
       conditions.push("(title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR requester LIKE ? ESCAPE '\\')");
-      const term = \`%\${normalizedSearch.replace(/[\\%_]/g, "\\$&")}%\`;
+      const term = "%" + normalizedSearch.replace(/[\\%_]/g, "\\$&") + "%";
       params.push(term, term, term);
     }
 
