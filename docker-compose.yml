@@ -1,6 +1,6 @@
 services:
   backend:
-    image: node:20
+    image: node:20-trixie
     init: true
     restart: unless-stopped
     working_dir: /app
@@ -23,7 +23,7 @@ services:
       start_period: 10s
 
   frontend:
-    image: node:20
+    image: node:20-trixie
     init: true
     restart: unless-stopped
     working_dir: /app
