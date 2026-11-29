@@ -3,7 +3,10 @@ const cors = require("cors");
 const ticketRoutes = require("./routes/ticketRoutes");
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+const configuredPort = Number(process.env.PORT ?? 3000);
+const PORT = Number.isInteger(configuredPort) && configuredPort >= 1 && configuredPort <= 65535
+  ? configuredPort
+  : 3000;
 const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
   .split(",")
   .map(origin => origin.trim())
@@ -59,7 +62,13 @@ if (require.main === module) {
     process.on(signal, () => {
       server.close(() => {
         const { close } = require("./database");
-        close().finally(() => process.exit(0));
+        close().then(
+          () => process.exit(0),
+          error => {
+            console.error("Erro ao fechar o banco de dados:", error);
+            process.exit(1);
+          }
+        );
       });
     });
   }
