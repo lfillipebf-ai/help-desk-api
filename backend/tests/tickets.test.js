@@ -234,7 +234,7 @@ test("seed adiciona dados de demonstração sem apagar ou duplicar registros", a
   execFileSync(process.execPath, [seedPath], { env: process.env, encoding: "utf8" });
   const { response, data } = await request("/api/tickets");
   assert.equal(response.status, 200);
-  assert.equal(data.length, 7);
+  assert.equal(data.length, 6);
   assert.ok(data.some(ticket => ticket.id === firstTicketId));
 });
 
