@@ -7,7 +7,7 @@ const createFields = ["title", "description", "requester", "category", "priority
 const updateFields = [...createFields, "status"];
 
 function isPositiveId(value) {
-  return /^\\d+$/.test(String(value)) && Number(value) > 0 && Number.isSafeInteger(Number(value));
+  return /^\d+$/.test(String(value)) && Number(value) > 0 && Number.isSafeInteger(Number(value));
 }
 
 function isObjectBody(body) {
@@ -200,3 +200,4 @@ async function stats(req, res) {
 }
 
 module.exports = { listTickets, getTicket, createTicket, updateTicket, deleteTicket, stats };
+
