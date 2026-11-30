@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "improvement/**", "final/**"]
+    branches: [main, "improvement/**", "final/**", "maintenance/**"]
   pull_request:
     branches: [main]
 
@@ -23,7 +23,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
       - name: Install dependencies
@@ -42,7 +42,7 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
       - name: Install dependencies
