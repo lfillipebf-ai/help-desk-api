@@ -138,11 +138,13 @@ A suíte usa um banco SQLite temporário e isolado. Ela verifica CRUD, filtros, 
 A integração contínua executa:
 
 1. Instalação das dependências em Node.js 20.
-2. Auditoria de vulnerabilidades com `npm audit`.
+2. Auditoria de vulnerabilidades com `npm audit` no backend e no frontend.
 3. Testes automatizados do backend.
 4. Build de produção do frontend.
+5. Inicialização dos containers com Docker Compose e verificação das rotas.
+6. Reinicialização do backend para confirmar a persistência dos registros no SQLite.
 
-O Dependabot verifica semanalmente atualizações das dependências npm.
+O Dependabot verifica semanalmente atualizações das dependências npm. Atualizações major são revisadas manualmente para evitar incompatibilidades introduzidas por atualizações isoladas.
 
 ## Endpoints
 
