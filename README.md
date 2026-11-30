@@ -4,7 +4,7 @@ Aplicação full-stack para abertura, acompanhamento e gerenciamento de chamados
 
 ## Tecnologias
 
-- **Backend:** Node.js 20+, Express 4 e SQLite
+- **Backend:** Node.js 24+, Express 4 e SQLite
 - **Frontend:** React 18 e Vite 7
 - **Testes:** Node.js Test Runner e testes de integração HTTP
 - **Qualidade:** GitHub Actions e auditoria de dependências com npm audit
@@ -79,7 +79,7 @@ docker compose down -v
 
 ## Executar localmente
 
-Requer Node.js 20.19 ou superior (versão exigida pelo Vite 7).
+Requer Node.js 24 ou superior.
 
 Terminal 1 — backend:
 
@@ -137,7 +137,7 @@ A suíte usa um banco SQLite temporário e isolado. Ela verifica CRUD, filtros, 
 
 A integração contínua executa:
 
-1. Instalação das dependências em Node.js 20.
+1. Instalação das dependências em Node.js 24.
 2. Auditoria de vulnerabilidades com `npm audit` no backend e no frontend.
 3. Testes automatizados do backend.
 4. Build de produção do frontend.
