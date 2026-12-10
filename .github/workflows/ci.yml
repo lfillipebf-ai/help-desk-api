@@ -26,8 +26,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Generate lockfile for the current manifest
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
       - name: Check dependency vulnerabilities
         run: npm audit
       - name: Run automated tests
@@ -60,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Start application containers
-        run: docker compose up -d --wait --wait-timeout 180
+        run: docker compose up -d --build --wait --wait-timeout 180
       - name: Verify frontend and API
         run: |
           curl --fail --silent http://localhost:5173/ | grep -q "Help Desk"
