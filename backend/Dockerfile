@@ -3,9 +3,8 @@ FROM node:24-trixie-slim
 ENV NODE_ENV=production
 WORKDIR /app
 
-COPY backend/package.json ./
-RUN npm install --package-lock-only --ignore-scripts --no-audit --no-fund \
-    && npm ci --no-audit --no-fund \
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --no-audit --no-fund \
     && npm cache clean --force
 
 COPY backend/src ./src
