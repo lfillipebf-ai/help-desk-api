@@ -17,5 +17,11 @@
     "express": "4.22.3",
     "sqlite3": "6.0.1",
     "dotenv": "16.6.1"
+  },
+  "allowScripts": {
+    "sqlite3": true
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   }
 }
