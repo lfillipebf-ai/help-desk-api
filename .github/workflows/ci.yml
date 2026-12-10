@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: help-desk-ci-${{ github.ref }}
+  group: help-desk-ci-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
