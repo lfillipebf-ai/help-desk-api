@@ -1,0 +1,318 @@
+openapi: 3.1.0
+info:
+  title: Help Desk API
+  version: 1.2.0
+  description: API REST para abertura, consulta, atualização e gerenciamento de chamados de suporte técnico.
+servers:
+  - url: http://localhost:3000
+    description: Ambiente local
+tags:
+  - name: Health
+  - name: Tickets
+paths:
+  /:
+    get:
+      tags: [Health]
+      summary: Verifica a disponibilidade da API
+      operationId: getHealth
+      responses:
+        "200":
+          description: API disponível
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, status]
+                properties:
+                  name:
+                    type: string
+                    const: Help Desk API
+                  status:
+                    type: string
+                    const: online
+  /api/tickets:
+    get:
+      tags: [Tickets]
+      summary: Lista chamados
+      operationId: listTickets
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/TicketStatus"
+        - name: priority
+          in: query
+          schema:
+            $ref: "#/components/schemas/TicketPriority"
+        - name: search
+          in: query
+          description: Busca textual literal em título, descrição e solicitante. Máximo de 100 caracteres.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Lista de chamados, ordenada do mais recente para o mais antigo
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Tickets]
+      summary: Abre um chamado
+      operationId: createTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTicket"
+            example:
+              title: Computador não liga
+              description: O equipamento não apresenta sinal de energia.
+              requester: Ana Souza
+              category: Hardware
+              priority: Urgente
+      responses:
+        "201":
+          description: Chamado criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/tickets/stats:
+    get:
+      tags: [Tickets]
+      summary: Retorna indicadores dos chamados
+      operationId: getTicketStats
+      responses:
+        "200":
+          description: Totais gerais, por status e por prioridade
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketStats"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/tickets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identificador inteiro positivo e seguro do chamado.
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: [Tickets]
+      summary: Consulta um chamado pelo identificador
+      operationId: getTicket
+      responses:
+        "200":
+          description: Chamado encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Tickets]
+      summary: Atualiza um ou mais campos do chamado
+      description: Embora utilize PUT, este projeto aceita atualização parcial. Envie ao menos um campo permitido; os campos omitidos preservam seus valores atuais.
+      operationId: updateTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTicket"
+      responses:
+        "200":
+          description: Chamado atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Tickets]
+      summary: Exclui um chamado
+      operationId: deleteTicket
+      responses:
+        "204":
+          description: Chamado excluído sem conteúdo de resposta
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+components:
+  schemas:
+    TicketStatus:
+      type: string
+      enum: [Aberto, Em andamento, Resolvido, Fechado]
+    TicketPriority:
+      type: string
+      enum: [Baixa, Média, Alta, Urgente]
+    Ticket:
+      type: object
+      required: [id, title, description, requester, category, priority, status, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        requester:
+          type: string
+          maxLength: 120
+        category:
+          type: string
+          maxLength: 80
+        priority:
+          $ref: "#/components/schemas/TicketPriority"
+        status:
+          $ref: "#/components/schemas/TicketStatus"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateTicket:
+      type: object
+      additionalProperties: false
+      required: [title, description, requester]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        requester:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          minLength: 1
+          maxLength: 80
+          default: Outros
+        priority:
+          allOf:
+            - $ref: "#/components/schemas/TicketPriority"
+          default: Média
+    UpdateTicket:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        requester:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          minLength: 1
+          maxLength: 80
+        priority:
+          $ref: "#/components/schemas/TicketPriority"
+        status:
+          $ref: "#/components/schemas/TicketStatus"
+    TicketStats:
+      type: object
+      required: [total, byStatus, byPriority]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        byStatus:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupedCount"
+        byPriority:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupedCount"
+    GroupedCount:
+      type: object
+      required: [total]
+      properties:
+        status:
+          $ref: "#/components/schemas/TicketStatus"
+        priority:
+          $ref: "#/components/schemas/TicketPriority"
+        total:
+          type: integer
+          minimum: 0
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+  responses:
+    BadRequest:
+      description: Requisição inválida, parâmetro incorreto ou campo rejeitado
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Chamado não encontrado
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: Corpo da requisição excede o limite de 20 KB
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InternalError:
+      description: Erro interno
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
