@@ -66,6 +66,22 @@ test("API responde e aplica cabeçalhos básicos de segurança", async () => {
   assert.equal(response.headers.get("x-frame-options"), "DENY");
 });
 
+test("rejeita corpos que não sejam objetos JSON", async () => {
+  const arrayBody = await request("/api/tickets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify([validTicket])
+  });
+  assert.equal(arrayBody.response.status, 400);
+
+  const nullBody = await request("/api/tickets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "null"
+  });
+  assert.equal(nullBody.response.status, 400);
+});
+
 test("cria chamado válido com status inicial e valores informados", async () => {
   const { response, data } = await post(validTicket);
   assert.equal(response.status, 201);
@@ -132,6 +148,27 @@ test("lista chamados e combina filtros de status, prioridade e texto", async () 
   assert.equal(longSearch.response.status, 400);
 });
 
+test("valida limites de todos os campos textuais e parâmetros repetidos", async () => {
+  const invalidTickets = [
+    { ...validTicket, description: "x".repeat(2001) },
+    { ...validTicket, requester: "x".repeat(121) },
+    { ...validTicket, category: "x".repeat(81) }
+  ];
+  for (const ticket of invalidTickets) {
+    const { response } = await post(ticket);
+    assert.equal(response.status, 400);
+  }
+
+  for (const query of [
+    "status=Aberto&status=Fechado",
+    "priority=Alta&priority=Baixa",
+    "search=ana&search=carlos"
+  ]) {
+    const { response } = await request("/api/tickets?" + query);
+    assert.equal(response.status, 400);
+  }
+});
+
 test("trata caracteres curinga da busca como texto literal", async () => {
   await post({
     title: "Erro 100%_CPU",
@@ -191,6 +228,11 @@ test("rejeita IDs inválidos e diferencia recurso inexistente", async () => {
   assert.equal(missing.response.status, 404);
 });
 
+test("rejeita identificadores maiores que o limite inteiro seguro", async () => {
+  const { response } = await request("/api/tickets/9007199254740992");
+  assert.equal(response.status, 400);
+});
+
 test("retorna indicadores coerentes por status e prioridade", async () => {
   const { response, data } = await request("/api/tickets/stats");
   assert.equal(response.status, 200);
@@ -207,6 +249,15 @@ test("aplica CORS somente às origens autorizadas", async () => {
 
   const rejected = await request("/", { headers: { Origin: "https://site-nao-autorizado.example" } });
   assert.equal(rejected.response.status, 403);
+});
+
+test("aplica cabeçalhos de cache e segurança também em respostas de erro", async () => {
+  const { response } = await request("/rota-que-nao-existe");
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
 });
 
 test("trata JSON inválido, payload excessivo e rotas inexistentes", async () => {
