@@ -29,6 +29,8 @@ Aplicação full-stack para abertura, acompanhamento e gerenciamento de chamados
 .github/
   workflows/ci.yml
   dependabot.yml
+docs/
+  openapi.yaml
 backend/
   src/
     controllers/ticketController.js
@@ -133,7 +135,7 @@ npm install
 npm test
 ```
 
-A suíte usa um banco SQLite temporário e isolado. Ela verifica CRUD, filtros, validações, busca literal, indicadores, CORS, tratamento de JSON inválido, limite de payload e comportamento do script de dados de demonstração.
+A suíte usa um banco SQLite temporário e isolado. Ela verifica CRUD, filtros combinados, busca literal (incluindo caracteres curinga), limites e tipos dos campos, IDs fora do intervalo seguro, indicadores, CORS, cabeçalhos de segurança, JSON inválido, payload excessivo, rotas inexistentes e execução repetida do script de dados de demonstração.
 
 A integração contínua executa:
 
@@ -146,6 +148,10 @@ A integração contínua executa:
 
 O Dependabot verifica semanalmente atualizações das dependências npm. Atualizações major são revisadas manualmente para evitar incompatibilidades introduzidas por atualizações isoladas.
 
+## Contrato da API
+
+A especificação OpenAPI 3.1 está disponível em [`docs/openapi.yaml`](docs/openapi.yaml). Ela documenta parâmetros, exemplos, esquemas de resposta e códigos HTTP de todos os endpoints.
+
 ## Endpoints
 
 | Método | Rota | Descrição |
@@ -155,7 +161,7 @@ O Dependabot verifica semanalmente atualizações das dependências npm. Atualiz
 | GET | `/api/tickets/stats` | Indicadores por status e prioridade |
 | GET | `/api/tickets/:id` | Consulta um chamado |
 | POST | `/api/tickets` | Cria um chamado |
-| PUT | `/api/tickets/:id` | Atualiza os campos enviados |
+| PUT | `/api/tickets/:id` | Atualiza parcialmente os campos enviados; os demais são preservados |
 | DELETE | `/api/tickets/:id` | Exclui um chamado |
 
 ### Exemplo de criação
